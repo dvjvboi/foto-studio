@@ -30,6 +30,11 @@
 <img id="big" class="big">
 <div style="margin:10px 0"><button class="btn btn2" onclick="prev()">◀ Prev</button> <span id="mcount"></span> <button class="btn btn2" onclick="next()">Next ▶</button></div>
 <div id="name" style="font-size:13px;opacity:.8"></div>
+<div style="background:#fff;padding:8px;border-radius:10px;text-align:center;margin-top:10px">
+<img id="qr" style="width:130px;height:130px;display:block">
+<span style="color:#111;font-size:10px">Scan to view this pic</span>
+</div>
+<a id="dlqr" target="_blank"><button class="btn btn2">⬇ Download QR</button></a>
 <div style="display:flex;flex-direction:column;margin-top:10px">
 <a id="dl" target="_blank"><button class="btn">⬇ Download Preview - pang-FB</button></a>
 <a id="dlfull" target="_blank"><button class="btn btn-drive">⬇ Download Full Size - pang-Print</button></a>
@@ -55,6 +60,11 @@ fetch(API + '?api=1&folder=' + encodeURIComponent(folder))
       `<a class="fbtn ${f===data.folder?'on':''}" href="?folder=${encodeURIComponent(f)}">📁 ${f}</a>`).join('');
     document.getElementById('grid').innerHTML = PHOTOS.map((p,i) =>
       `<img class="thumb" loading="lazy" src="https://drive.google.com/thumbnail?id=${p.id}&sz=w400" onclick="openP(${i})">`).join('');
+        let picParam = params.get('pic');
+    if(picParam){
+      let found = PHOTOS.findIndex(p => p.name === picParam);
+      if(found >= 0) openP(found);
+    }
   })
   .catch(e => { document.getElementById('count').innerText = 'Loading error, refresh mo. Check Apps Script API deploy.'; });
 function show(i){idx=(i+PHOTOS.length)%PHOTOS.length;let p=PHOTOS[idx];
@@ -63,6 +73,10 @@ document.getElementById('name').innerText=p.name;
 document.getElementById('mcount').innerText=(idx+1)+' / '+PHOTOS.length;
 document.getElementById('dl').href='https://drive.google.com/uc?export=view&id='+p.id;
 document.getElementById('dlfull').href='https://drive.google.com/uc?export=download&id='+p.id;
+let picUrl = location.origin + location.pathname + '?folder=' + encodeURIComponent(folder) + '&pic=' + encodeURIComponent(p.name);
+let qrUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=' + encodeURIComponent(picUrl);
+document.getElementById('qr').src = qrUrl;
+document.getElementById('dlqr').href = qrUrl;                 
 document.getElementById('modal').classList.add('show');}
 function openP(i){show(i);} function closeP(){document.getElementById('modal').classList.remove('show');}
 function prev(){show(idx-1);} function next(){show(idx+1);}

@@ -3,87 +3,120 @@
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:sans-serif;background:#111;color:#fff}
 .top{padding:14px;position:sticky;top:0;background:#111;z-index:5;border-bottom:1px solid #222}
-.folders{display:flex;gap:6px;overflow-x:auto;padding:8px 0}
-.fbtn{padding:6px 12px;border-radius:20px;border:1px solid #333;background:#1c1c1c;color:#ccc;font-size:12px;white-space:nowrap;text-decoration:none}
+.folders{display:flex;gap:6px;overflow-x:auto;padding:8px 0;-webkit-overflow-scrolling:touch}
+.fbtn{padding:6px 12px;border-radius:20px;border:1px solid #333;background:#1c1c1c;color:#ccc;font-size:12px;white-space:nowrap;text-decoration:none;cursor:pointer}
 .fbtn.on{background:#fff;color:#111;font-weight:700}
 .live{background:#00c853;color:#000;font-size:11px;padding:4px 8px;border-radius:20px;font-weight:700}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:8px}
 .thumb{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:8px;cursor:pointer;background:#222}
 .modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.96);z-index:99;flex-direction:column;align-items:center;padding:10px;overflow-y:auto}
-.modal.show{display:flex}.big{max-width:100%;max-height:60vh;object-fit:contain;border-radius:10px}
+.modal.show{display:flex}.big{max-width:100%;max-height:55vh;object-fit:contain;border-radius:10px}
 .btn{padding:8px 14px;border-radius:8px;border:0;background:#fff;color:#111;font-size:13px;margin:4px;text-decoration:none;display:inline-block;cursor:pointer}
 .btn-drive{background:#4285F4;color:#fff}.btn2{background:#222;color:#fff;border:1px solid #333}
 .btn-on{background:#00c853;color:#000;font-weight:700}.btn-off{background:#333;color:#fff}
+.qrbox{background:#fff;padding:8px;border-radius:10px;text-align:center;margin-top:10px}
+.qrbox img{width:130px;height:130px;display:block}.qrbox span{color:#111;font-size:10px}
+#loading{text-align:center;padding:30px;opacity:.7}
 </style></head><body>
 <div class="top">
 <div style="font-weight:700;font-size:16px">📸 MY FOTO STUDIO <span style="opacity:.5">Guest Gallery</span> <span class="live">☁️ DRIVE - Laging ON</span></div>
-<div style="font-size:12px;opacity:.7">Walang banner, malinis. Source: Google Drive / VMP-Studio</div>
-<div class="folders" id="folders"></div>
+<div style="font-size:12px;opacity:.7">Source: Google Drive / VMP-Studio</div>
+<div class="folders" id="folders"><span style="font-size:12px;opacity:.6">Loading folders...</span></div>
 <div style="font-size:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
 <span id="count">Loading...</span>
 <button id="refreshBtn" class="btn btn-on" onclick="toggleRefresh()" style="padding:4px 10px;font-size:12px">🔄 Auto Refresh 20s: ON</button>
 <span id="timer"></span>
 </div>
 </div>
+<div id="loading">⏳ Loading pics, hintay lang...</div>
 <div class="grid" id="grid"></div>
+<div style="text-align:center;padding:14px">
+<button id="loadMoreBtn" class="btn" onclick="loadMore()" style="display:none">⬇ Load More Pics</button>
+</div>
 <div id="modal" class="modal" onclick="if(event.target==this)closeP()">
 <img id="big" class="big">
 <div style="margin:10px 0"><button class="btn btn2" onclick="prev()">◀ Prev</button> <span id="mcount"></span> <button class="btn btn2" onclick="next()">Next ▶</button></div>
 <div id="name" style="font-size:13px;opacity:.8"></div>
-<div style="background:#fff;padding:8px;border-radius:10px;text-align:center;margin-top:10px">
-<img id="qr" style="width:130px;height:130px;display:block">
-<span style="color:#111;font-size:10px">Scan to view this pic</span>
-</div>
-<a id="dlqr" target="_blank"><button class="btn btn2">⬇ Download QR</button></a>
-<div style="display:flex;flex-direction:column;margin-top:10px">
+<div class="qrbox"><img id="qr" src=""><span>Scan to view this pic</span></div>
+<div style="display:flex;flex-direction:column;margin-top:10px;align-items:center">
 <a id="dl" target="_blank"><button class="btn">⬇ Download Preview - pang-FB</button></a>
 <a id="dlfull" target="_blank"><button class="btn btn-drive">⬇ Download Full Size - pang-Print</button></a>
+<a id="dlqr" target="_blank"><button class="btn btn2">⬇ Download QR</button></a>
 <button class="btn btn2" onclick="closeP()">✕ Close</button>
 </div></div>
 <script>
 const API = "https://script.google.com/macros/s/AKfycbzq9xWiIlFQPSkBjopi39b0TRGV4gSJINQ2B7UzUIGLfOfsWVlJB6iiytLMpFY9MKz-/exec";
 const params = new URLSearchParams(location.search);
 let folder = params.get('folder') || 'Z5';
-let PHOTOS = [], idx = 0;
+let PHOTOS = [], idx = 0, shown = 0;
+const PAGE = 60; // 60 pics muna, para hindi mag-hang folders
+let isLoading = true;
 let refreshOn = localStorage.getItem('autoRefresh') !== 'off';
 let countdown = 20;
 function updateBtn(){let b=document.getElementById('refreshBtn');b.innerText=refreshOn?'🔄 Auto Refresh 20s: ON':'⏸ Auto Refresh 20s: OFF';b.className='btn '+(refreshOn?'btn-on':'btn-off');b.style.padding='4px 10px';b.style.fontSize='12px';if(!refreshOn)document.getElementById('timer').innerText='';}
 function toggleRefresh(){refreshOn=!refreshOn;localStorage.setItem('autoRefresh',refreshOn?'on':'off');countdown=20;updateBtn();}
-setInterval(()=>{if(!refreshOn||document.getElementById('modal').classList.contains('show'))return;countdown--;document.getElementById('timer').innerText='refresh in '+countdown+'s';if(countdown<=0)location.reload();},1000);
+setInterval(()=>{if(!refreshOn||isLoading||document.getElementById('modal').classList.contains('show'))return;countdown--;document.getElementById('timer').innerText='refresh in '+countdown+'s';if(countdown<=0)location.reload();},1000);
 updateBtn();
+
+function renderMore(){
+  let grid = document.getElementById('grid');
+  let next = PHOTOS.slice(shown, shown + PAGE);
+  let html = next.map((p,i) => {
+    let realIdx = shown + i;
+    return `<img class="thumb" loading="lazy" src="https://drive.google.com/thumbnail?id=${p.id}&sz=w300" onclick="openP(${realIdx})">`;
+  }).join('');
+  grid.insertAdjacentHTML('beforeend', html);
+  shown += next.length;
+  document.getElementById('loadMoreBtn').style.display = shown < PHOTOS.length ? 'inline-block' : 'none';
+  document.getElementById('loadMoreBtn').innerText = '⬇ Load More Pics (' + shown + ' / ' + PHOTOS.length + ')';
+}
+function loadMore(){ renderMore(); }
+
 fetch(API + '?api=1&folder=' + encodeURIComponent(folder))
   .then(r => r.json())
   .then(data => {
-    PHOTOS = data.photos;
+    isLoading = false;
+    document.getElementById('loading').style.display = 'none';
+    PHOTOS = data.photos || [];
     document.getElementById('count').innerText = PHOTOS.length + ' pics sa ' + data.folder;
-    document.getElementById('folders').innerHTML = data.folders.map(f =>
+    document.getElementById('folders').innerHTML = (data.folders || []).map(f =>
       `<a class="fbtn ${f===data.folder?'on':''}" href="?folder=${encodeURIComponent(f)}">📁 ${f}</a>`).join('');
-    document.getElementById('grid').innerHTML = PHOTOS.map((p,i) =>
-      `<img class="thumb" loading="lazy" src="https://drive.google.com/thumbnail?id=${p.id}&sz=w400" onclick="openP(${i})">`).join('');
-        let picParam = params.get('pic');
+    shown = 0;
+    document.getElementById('grid').innerHTML = '';
+    renderMore();
+    let picParam = params.get('pic');
     if(picParam){
       let found = PHOTOS.findIndex(p => p.name === picParam);
       if(found >= 0) openP(found);
     }
   })
-  .catch(e => { document.getElementById('count').innerText = 'Loading error, refresh mo. Check Apps Script API deploy.'; });
-function show(i){idx=(i+PHOTOS.length)%PHOTOS.length;let p=PHOTOS[idx];
-document.getElementById('big').src='https://drive.google.com/thumbnail?id='+p.id+'&sz=w1200';
-document.getElementById('name').innerText=p.name;
-document.getElementById('mcount').innerText=(idx+1)+' / '+PHOTOS.length;
-document.getElementById('dl').href='https://drive.google.com/uc?export=view&id='+p.id;
-document.getElementById('dlfull').href='https://drive.google.com/uc?export=download&id='+p.id;
-let picUrl = location.origin + location.pathname + '?folder=' + encodeURIComponent(folder) + '&pic=' + encodeURIComponent(p.name);
-let qrUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=' + encodeURIComponent(picUrl);
-document.getElementById('qr').src = qrUrl;
-document.getElementById('dlqr').href = qrUrl;
-let picUrl = location.origin + location.pathname + '?folder=' + encodeURIComponent(folder) + '&pic=' + encodeURIComponent(p.name);
-let qrUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=' + encodeURIComponent(picUrl);
-document.getElementById('qr').src = qrUrl;
-document.getElementById('dlqr').href = qrUrl;                 
-document.getElementById('modal').classList.add('show');}
-function openP(i){show(i);} function closeP(){document.getElementById('modal').classList.remove('show');}
-function prev(){show(idx-1);} function next(){show(idx+1);}
-let sx=0;document.addEventListener('touchstart',e=>sx=e.touches[0].clientX,{passive:true});
+  .catch(e => {
+    isLoading = false;
+    document.getElementById('loading').innerText = 'Loading error, refresh mo. Check Apps Script deploy.';
+    document.getElementById('count').innerText = 'Error';
+  });
+
+function show(i){
+  if(!PHOTOS.length) return;
+  idx = (i + PHOTOS.length) % PHOTOS.length;
+  let p = PHOTOS[idx];
+  document.getElementById('big').src = 'https://drive.google.com/thumbnail?id=' + p.id + '&sz=w1200';
+  document.getElementById('name').innerText = p.name;
+  document.getElementById('mcount').innerText = (idx+1) + ' / ' + PHOTOS.length;
+  document.getElementById('dl').href = 'https://drive.google.com/uc?export=view&id=' + p.id;
+  document.getElementById('dlfull').href = 'https://drive.google.com/uc?export=download&id=' + p.id;
+  let picUrl = location.origin + location.pathname + '?folder=' + encodeURIComponent(folder) + '&pic=' + encodeURIComponent(p.name);
+  let qrUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=' + encodeURIComponent(picUrl);
+  document.getElementById('qr').src = qrUrl;
+  document.getElementById('dlqr').href = qrUrl;
+  document.getElementById('modal').classList.add('show');
+}
+function openP(i){ show(i); }
+function closeP(){ document.getElementById('modal').classList.remove('show'); }
+function prev(){ show(idx-1); }
+function next(){ show(idx+1); }
+let sx=0;
+document.addEventListener('touchstart',e=>sx=e.touches[0].clientX,{passive:true});
 document.addEventListener('touchend',e=>{if(!document.getElementById('modal').classList.contains('show'))return;let dx=e.changedTouches[0].clientX-sx;if(dx>50)prev();if(dx<-50)next();});
+document.addEventListener('keydown',e=>{if(!document.getElementById('modal').classList.contains('show'))return;if(e.key==='ArrowLeft')prev();if(e.key==='ArrowRight')next();if(e.key==='Escape')closeP();});
 </script></body></html>

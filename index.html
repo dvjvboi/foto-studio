@@ -7,6 +7,9 @@
 .live{background:#00c853;color:#000;font-size:11px;padding:4px 8px;border-radius:20px;font-weight:700}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:8px}
 .thumb{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:8px;cursor:pointer;background:#222}
+.thumbwrap{position:relative}
+.checkbox{position:absolute;top:6px;right:6px;width:26px;height:26px;accent-color:#ffcc00;cursor:pointer;z-index:2}
+.thumbwrap.selected .thumb{outline:3px solid #ffcc00}
 .foldergrid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;padding:12px}
 .foldercard{background:#1c1c1c;border:1px solid #333;border-radius:12px;padding:16px;text-align:center}
 .modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.96);z-index:99;flex-direction:column;align-items:center;padding:10px;overflow-y:auto}
@@ -22,16 +25,13 @@ input{padding:10px;border-radius:8px;border:1px solid #333;background:#1c1c1c;co
 .login{max-width:340px;margin:60px auto;background:#1c1c1c;padding:24px;border-radius:14px;text-align:center}
 </style></head><body>
 
-<div id="loginScreen" style="display:none">
-<div class="login">
-<div style="font-size:28px">📸</div>
-<h3>MY FOTO STUDIO</h3>
+<div id="loginScreen" style="display:none"><div class="login">
+<div style="font-size:28px">📸</div><h3>MY FOTO STUDIO</h3>
 <p style="font-size:13px;opacity:.7">Main Gallery Dashboard<br>Admin Password muna parr</p>
-<input type="password" id="passInput" placeholder="Admin Password" onkeydown="if(event.key==='Enter')checkPass()">
-<br><br>
+<input type="password" id="passInput" placeholder="Admin Password" onkeydown="if(event.key==='Enter')checkPass()"><br><br>
 <button class="btn btn-find" onclick="checkPass()">🔓 Pasok sa Main Dashboard</button>
 <div id="passError" style="color:#ff6666;font-size:13px;margin-top:10px"></div>
-<p style="font-size:11px;opacity:.5">Guest ka? Scan mo QR ng gallery mo, wag dito.</p>
+<p style="font-size:11px;opacity:.5">Guest ka? Scan mo QR ng gallery mo.</p>
 </div></div>
 
 <div id="mainScreen" style="display:none">
@@ -41,17 +41,20 @@ input{padding:10px;border-radius:8px;border:1px solid #333;background:#1c1c1c;co
 <div style="font-size:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px">
 <span id="count">Loading...</span>
 <button id="refreshBtn" class="btn btn-on" onclick="toggleRefresh()" style="padding:4px 10px;font-size:12px">🔄 Auto Refresh 20s: ON</button>
-<span id="timer"></span>
-</div>
-<div id="guestButtons" style="margin-top:6px;display:none;gap:6px;flex-wrap:wrap">
+<span id="timer"></span></div>
+<div id="guestButtons" style="margin-top:6px;display:none;gap:6px;flex-wrap:wrap;align-items:center">
 <button class="btn btn-find" onclick="openFind()">🔍 Find My Photos</button>
 <button class="btn btn2" onclick="showGalleryQR(folder)">📷 QR for this Gallery</button>
 <button class="btn btn2" id="showAllBtn" onclick="showAll()" style="display:none">Show All</button>
+<span id="selectedCount" style="font-size:13px">0 selected</span>
+<button class="btn btn2" onclick="selectAll()">☑ Select All</button>
+<button class="btn btn2" onclick="clearSelected()">Clear</button>
+<button class="btn btn-find" onclick="downloadSelected()">⬇ Download Selected</button>
+<button class="btn btn2" id="findQRBtn" onclick="showFindQR()" style="display:none">📷 QR ng Pics Ko (1 QR)</button>
 </div>
 <div id="adminButtons" style="margin-top:6px;display:none;gap:6px;flex-wrap:wrap">
 <button class="btn btn2" onclick="logout()">🔒 Logout Admin</button>
-</div>
-</div>
+</div></div>
 <div id="loading">⏳ Loading...</div>
 <div class="foldergrid" id="folderGrid" style="display:none"></div>
 <div class="grid" id="grid"></div>
@@ -90,25 +93,18 @@ input{padding:10px;border-radius:8px;border:1px solid #333;background:#1c1c1c;co
 
 <script>
 const API="https://script.google.com/macros/s/AKfycbzq9xWiIlFQPSkBjopi39b0TRGV4gSJINQ2B7UzUIGLfOfsWVlJB6iiytLMpFY9MKz-/exec";
-const ADMIN_PASSWORD="vien123"; // <-- PALITAN MO PASSWORD MO DITO
+const ADMIN_PASSWORD="vien123";
 const params=new URLSearchParams(location.search);
 let folder=params.get('folder')||'';
-let PHOTOS=[],ALL_PHOTOS=[],idx=0,shown=0,isLoading=true;
+let PHOTOS=[],ALL_PHOTOS=[],MATCHED_PICS=[],idx=0,shown=0,isLoading=true;
+let SELECTED=new Set();
 const PAGE=60;
 let refreshOn=localStorage.getItem('autoRefresh')!=='off';
 let countdown=20;
 function updateBtn(){let b=document.getElementById('refreshBtn');if(!b)return;b.innerText=refreshOn?'🔄 Auto Refresh 20s: ON':'⏸ Auto Refresh 20s: OFF';b.className='btn '+(refreshOn?'btn-on':'btn-off');b.style.padding='4px 10px';b.style.fontSize='12px';if(!refreshOn)document.getElementById('timer').innerText='';}
 function toggleRefresh(){refreshOn=!refreshOn;localStorage.setItem('autoRefresh',refreshOn?'on':'off');countdown=20;updateBtn();}
-setInterval(()=>{if(!refreshOn||isLoading||document.querySelector('.modal.show'))return;if(!folder)return;countdown--;document.getElementById('timer').innerText='refresh in '+countdown+'s';if(countdown<=0)location.reload();},1000);
-
-function checkPass(){
-  if(document.getElementById('passInput').value===ADMIN_PASSWORD){
-    sessionStorage.setItem('admin','1');
-    showAdmin();
-  }else{
-    document.getElementById('passError').innerText='Maling password parr';
-  }
-}
+setInterval(()=>{if(!refreshOn||isLoading||document.querySelector('.modal.show')||!folder)return;countdown--;document.getElementById('timer').innerText='refresh in '+countdown+'s';if(countdown<=0)location.reload();},1000);
+function checkPass(){if(document.getElementById('passInput').value===ADMIN_PASSWORD){sessionStorage.setItem('admin','1');showAdmin();}else{document.getElementById('passError').innerText='Maling password parr';}}
 function logout(){sessionStorage.removeItem('admin');location.reload();}
 function showGalleryQR(name){
   let url=location.origin+location.pathname+'?folder='+encodeURIComponent(name);
@@ -119,74 +115,88 @@ function showGalleryQR(name){
   document.getElementById('dlGalleryQR').href=qr;
   document.getElementById('galleryQRModal').classList.add('show');
 }
+function showFindQR(){
+  let pics=MATCHED_PICS.length?MATCHED_PICS:PHOTOS;
+  if(!pics.length){alert('Find My Photos ka muna');return;}
+  let url=location.origin+location.pathname+'?folder='+encodeURIComponent(folder)+'&find='+encodeURIComponent(pics.map(p=>p.name).join(','));
+  let qr='https://api.qrserver.com/v1/create-qr-code/?size=400x400&data='+encodeURIComponent(url);
+  document.getElementById('galleryQRTitle').innerText='🔍 My Photos - '+pics.length+' pics, 1 QR';
+  document.getElementById('galleryQRImg').src=qr;
+  document.getElementById('galleryQRLink').innerText=url;
+  document.getElementById('dlGalleryQR').href=qr;
+  document.getElementById('galleryQRModal').classList.add('show');
+}
+function updateSelectedBar(){let el=document.getElementById('selectedCount');if(el)el.innerText=SELECTED.size+' selected';}
+function toggleCheck(i,c){if(c.checked)SELECTED.add(i);else SELECTED.delete(i);c.closest('.thumbwrap').classList.toggle('selected',c.checked);updateSelectedBar();}
+function selectAll(){PHOTOS.forEach((p,i)=>SELECTED.add(i));document.querySelectorAll('.checkbox').forEach(c=>{c.checked=true;c.closest('.thumbwrap').classList.add('selected');});updateSelectedBar();}
+function clearSelected(){SELECTED.clear();document.querySelectorAll('.checkbox').forEach(c=>{c.checked=false;c.closest('.thumbwrap').classList.remove('selected');});updateSelectedBar();}
+async function downloadSelected(){
+  if(!SELECTED.size){alert('Check ka muna ng pics parr');return;}
+  let list=[...SELECTED].sort((a,b)=>a-b);
+  if(!confirm('Download '+list.length+' selected pics? Isa-isa sila magda-download.'))return;
+  for(let idxx of list){
+    let p=PHOTOS[idxx];let a=document.createElement('a');
+    a.href='https://drive.google.com/uc?export=download&id='+p.id;
+    a.target='_blank';a.download=p.name;
+    document.body.appendChild(a);a.click();a.remove();
+    await new Promise(r=>setTimeout(r,1200));
+  }
+}
 function showAdmin(){
   document.getElementById('loginScreen').style.display='none';
   document.getElementById('mainScreen').style.display='block';
   document.getElementById('modeLabel').innerText='Main Dashboard - Admin';
-  document.getElementById('galleryName').innerText='Lahat ng Folders - pili ka, bawat isa may sariling QR';
+  document.getElementById('galleryName').innerText='Lahat ng Folders - bawat isa may sariling QR';
   document.getElementById('adminButtons').style.display='flex';
-  updateBtn(); isLoading=true;
+  updateBtn();isLoading=true;
   fetch(API+'?api=folders').then(r=>r.json()).then(data=>{
-    isLoading=false;
-    document.getElementById('loading').style.display='none';
+    isLoading=false;document.getElementById('loading').style.display='none';
     document.getElementById('count').innerText=(data.folders||[]).length+' folders';
-    let fg=document.getElementById('folderGrid');
-    fg.style.display='grid';
-    fg.innerHTML=(data.folders||[]).map(f=>`
-      <div class="foldercard">
-        <div style="font-size:32px">📁</div>
-        <div style="font-weight:700;margin:6px 0">${f.name}</div>
-        <div style="font-size:12px;opacity:.6">${f.count} pics</div>
-        <a href="?folder=${encodeURIComponent(f.name)}"><button class="btn">👀 Open Gallery</button></a><br>
-        <button class="btn btn-find" onclick="showGalleryQR('${f.name.replace(/'/g,"\\'")}')">📷 QR nito - pang-print</button>
-      </div>`).join('');
-  }).catch(e=>{
-    isLoading=false;
-    document.getElementById('loading').innerText='Error loading folders, check Apps Script deploy New Version.';
-  });
+    let fg=document.getElementById('folderGrid');fg.style.display='grid';
+    fg.innerHTML=(data.folders||[]).map(f=>`<div class="foldercard"><div style="font-size:32px">📁</div><div style="font-weight:700;margin:6px 0">${f.name}</div><div style="font-size:12px;opacity:.6">${f.count} pics</div><a href="?folder=${encodeURIComponent(f.name)}"><button class="btn">👀 Open Gallery</button></a><br><button class="btn btn-find" onclick="showGalleryQR('${f.name.replace(/'/g,"\\'")}')">📷 QR nito - pang-print</button></div>`).join('');
+  }).catch(e=>{isLoading=false;document.getElementById('loading').innerText='Error loading folders';});
 }
 function renderMore(){
   let next=PHOTOS.slice(shown,shown+PAGE);
   document.getElementById('grid').insertAdjacentHTML('beforeend',next.map((p,i)=>{
     let r=shown+i;
-    return `<img class="thumb" loading="lazy" src="https://drive.google.com/thumbnail?id=${p.id}&sz=w300" onclick="openP(${r})">`;
+    return `<div class="thumbwrap ${SELECTED.has(r)?'selected':''}"><input type="checkbox" class="checkbox" ${SELECTED.has(r)?'checked':''} onclick="event.stopPropagation();toggleCheck(${r},this)"><img class="thumb" loading="lazy" src="https://drive.google.com/thumbnail?id=${p.id}&sz=w300" onclick="openP(${r})"></div>`;
   }).join(''));
   shown+=next.length;
   let btn=document.getElementById('loadMoreBtn');
   btn.style.display=shown<PHOTOS.length?'inline-block':'none';
   btn.innerText='⬇ Load More ('+shown+' / '+PHOTOS.length+')';
+  updateSelectedBar();
 }
 function loadMore(){renderMore();}
-function showAll(){PHOTOS=ALL_PHOTOS;shown=0;document.getElementById('grid').innerHTML='';document.getElementById('count').innerText=PHOTOS.length+' pics';document.getElementById('showAllBtn').style.display='none';renderMore();}
+function showAll(){PHOTOS=ALL_PHOTOS;MATCHED_PICS=[];SELECTED.clear();shown=0;document.getElementById('grid').innerHTML='';document.getElementById('count').innerText=PHOTOS.length+' pics';document.getElementById('showAllBtn').style.display='none';document.getElementById('findQRBtn').style.display='none';renderMore();}
 function showGuest(){
   document.getElementById('loginScreen').style.display='none';
   document.getElementById('mainScreen').style.display='block';
   document.getElementById('modeLabel').innerText='Guest Gallery';
   document.getElementById('guestButtons').style.display='flex';
-  updateBtn(); isLoading=true;
+  updateBtn();isLoading=true;
   fetch(API+'?api=1&folder='+encodeURIComponent(folder)).then(r=>r.json()).then(data=>{
-    isLoading=false;
-    document.getElementById('loading').style.display='none';
-    PHOTOS=data.photos||[];ALL_PHOTOS=PHOTOS;
+    isLoading=false;document.getElementById('loading').style.display='none';
+    ALL_PHOTOS=data.photos||[];PHOTOS=ALL_PHOTOS;
     document.getElementById('galleryName').innerText='📁 Gallery: '+data.folder;
-    document.getElementById('count').innerText=PHOTOS.length+' pics';
+    let findParam=params.get('find');
+    if(findParam){
+      let names=findParam.split(',');
+      PHOTOS=ALL_PHOTOS.filter(p=>names.includes(p.name));
+      MATCHED_PICS=PHOTOS;
+      document.getElementById('count').innerText='🔍 My Photos: '+PHOTOS.length+' pics';
+      document.getElementById('showAllBtn').style.display='inline-block';
+      document.getElementById('findQRBtn').style.display='inline-block';
+    }else{
+      document.getElementById('count').innerText=PHOTOS.length+' pics';
+    }
     shown=0;renderMore();
     let pic=params.get('pic');
     if(pic){let f=PHOTOS.findIndex(p=>p.name===pic);if(f>=0)openP(f);}
   }).catch(e=>{isLoading=false;document.getElementById('loading').innerText='Loading error';});
 }
-
-// MAIN LOGIC: May folder sa QR = Guest, walang password. Walang folder = Main Dashboard, may password.
-if(folder){
-  showGuest();
-}else if(sessionStorage.getItem('admin')==='1'){
-  showAdmin();
-}else{
-  document.getElementById('loginScreen').style.display='block';
-  isLoading=false;
-}
-
-// FIND MY PHOTOS
+if(folder){showGuest();}else if(sessionStorage.getItem('admin')==='1'){showAdmin();}else{document.getElementById('loginScreen').style.display='block';isLoading=false;}
 function openFind(){document.getElementById('findModal').classList.add('show');}
 let modelsLoaded=false;
 async function loadModels(){
@@ -220,10 +230,13 @@ async function runFind(){
     }
     document.getElementById('findModal').classList.remove('show');
     if(!matched.length){alert('Walang matched pic');return;}
-    PHOTOS=matched;shown=0;document.getElementById('grid').innerHTML='';
+    PHOTOS=matched;MATCHED_PICS=matched;SELECTED.clear();shown=0;
+    document.getElementById('grid').innerHTML='';
     document.getElementById('count').innerText='🔍 '+matched.length+' matched pics mo';
     document.getElementById('showAllBtn').style.display='inline-block';
+    document.getElementById('findQRBtn').style.display='inline-block';
     renderMore();
+    showFindQR();
   }catch(e){document.getElementById('findStatus').innerText='Error: '+e.message;}
 }
 function show(i){
@@ -243,4 +256,5 @@ function openP(i){show(i);}function closeP(){document.getElementById('modal').cl
 function prev(){show(idx-1);}function next(){show(idx+1);}
 let sx=0;document.addEventListener('touchstart',e=>sx=e.touches[0].clientX,{passive:true});
 document.addEventListener('touchend',e=>{if(!document.getElementById('modal').classList.contains('show'))return;let dx=e.changedTouches[0].clientX-sx;if(dx>50)prev();if(dx<-50)next();});
+document.addEventListener('keydown',e=>{if(!document.getElementById('modal').classList.contains('show'))return;if(e.key==='ArrowLeft')prev();if(e.key==='ArrowRight')next();if(e.key==='Escape')closeP();});
 </script></body></html>

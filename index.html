@@ -38,7 +38,7 @@ input{padding:10px;border-radius:8px;border:1px solid #333;background:#1c1c1c;co
 <div style="font-size:13px;opacity:.8" id="galleryName">Loading...</div>
 <div style="font-size:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px">
 <span id="count">Loading...</span>
-<button id="refreshBtn" class="btn btn-on" onclick="toggleRefresh()" style="padding:4px 10px;font-size:12px">🔄 Auto Refresh 20s: ON</button>
+<button id="refreshBtn" class="btn btn-on" onclick="toggleRefresh()" style="padding:4px 10px;font-size:12px">🔄 Auto Refresh bagong pic: ON</button>
 <span id="timer"></span></div>
 <div id="guestButtons" style="margin-top:6px;display:none;gap:6px;flex-wrap:wrap;align-items:center">
 <button class="btn btn-find" onclick="openFind()">🔍 Find My Photos</button>
@@ -76,9 +76,7 @@ input{padding:10px;border-radius:8px;border:1px solid #333;background:#1c1c1c;co
 </div></div>
 <div id="modal" class="modal" onclick="if(event.target==this)closeP()">
 <img id="big" class="big">
-<div style="margin:10px 0"><button class="btn btn2" onclick="prev()">◀ Prev</button>
-<span id="mcount"></span>
-<button class="btn btn2" onclick="next()">Next ▶</button></div>
+<div style="margin:10px 0"><button class="btn btn2" onclick="prev()">◀ Prev</button> <span id="mcount"></span> <button class="btn btn2" onclick="next()">Next ▶</button></div>
 <div id="name" style="font-size:13px;opacity:.8"></div>
 <div class="qrbox"><img id="qr"><span>Scan to view this pic</span></div>
 <div style="display:flex;flex-direction:column;margin-top:10px;align-items:center">
@@ -94,10 +92,13 @@ const params=new URLSearchParams(location.search);
 let folder=params.get('folder')||'';
 let PHOTOS=[],ALL_PHOTOS=[],MATCHED_PICS=[],idx=0,shown=0,isLoading=true;
 let SELECTED=new Set();const PAGE=60;
-let refreshOn=localStorage.getItem('autoRefresh')!=='off';let countdown=20;
-function updateBtn(){let b=document.getElementById('refreshBtn');if(!b)return;b.innerText=refreshOn?'🔄 Auto Refresh 20s: ON':'⏸ Auto Refresh 20s: OFF';b.className='btn '+(refreshOn?'btn-on':'btn-off');b.style.padding='4px 10px';b.style.fontSize='12px';if(!refreshOn)document.getElementById('timer').innerText='';}
-function toggleRefresh(){refreshOn=!refreshOn;localStorage.setItem('autoRefresh',refreshOn?'on':'off');countdown=20;updateBtn();}
-setInterval(()=>{if(!refreshOn||isLoading||document.querySelector('.modal.show')||!folder)return;countdown--;document.getElementById('timer').innerText='refresh in '+countdown+'s';if(countdown<=0)location.reload();},1000);
+let refreshOn=localStorage.getItem('autoRefresh')!=='off';
+let lastSig='',checking=false;
+function sigOf(list){if(!list||!list.length)return '0';let f=list[0],l=list[list.length-1];return list.length+':'+(f.id||f.name)+':'+(l.id||l.name);}
+function updateBtn(){let b=document.getElementById('refreshBtn');if(!b)return;b.innerText=refreshOn?'🔄 Auto Refresh bagong pic: ON':'⏸ Auto Refresh bagong pic: OFF';b.className='btn '+(refreshOn?'btn-on':'btn-off');b.style.padding='4px 10px';b.style.fontSize='12px';document.getElementById('timer').innerText='';}
+function toggleRefresh(){refreshOn=!refreshOn;localStorage.setItem('autoRefresh',refreshOn?'on':'off');lastSig=sigOf(ALL_PHOTOS);updateBtn();}
+async function checkNewPic(){if(!refreshOn||isLoading||checking||document.querySelector('.modal.show')||!folder||params.get('find')||params.get('pic'))return;checking=true;try{let data=await(await fetch(API+'?api=1&folder='+encodeURIComponent(folder))).json();let sig=sigOf(data.photos||[]);if(!lastSig){lastSig=sig;}else if(sig!==lastSig){lastSig=sig;location.reload();}}catch(e){}checking=false;}
+setInterval(checkNewPic,3000);
 function checkPass(){if(document.getElementById('passInput').value===ADMIN_PASSWORD){sessionStorage.setItem('admin','1');showAdmin();}else{document.getElementById('passError').innerText='Maling password parr';}}
 function logout(){sessionStorage.removeItem('admin');location.reload();}
 function showGalleryQR(name){let url=location.origin+location.pathname+'?folder='+encodeURIComponent(name);let qr='https://api.qrserver.com/v1/create-qr-code/?size=400x400&data='+encodeURIComponent(url);document.getElementById('galleryQRTitle').innerText='📁 '+name+' - Gallery QR pang-print';document.getElementById('galleryQRImg').src=qr;document.getElementById('galleryQRLink').innerText=url;document.getElementById('dlGalleryQR').href=qr;document.getElementById('galleryQRModal').classList.add('show');}
@@ -112,7 +113,7 @@ function showAdmin(){document.getElementById('loginScreen').style.display='none'
 function renderMore(){let next=PHOTOS.slice(shown,shown+PAGE);document.getElementById('grid').insertAdjacentHTML('beforeend',next.map((p,i)=>{let r=shown+i;return `<div class="thumbwrap ${SELECTED.has(r)?'selected':''}"><input type="checkbox" class="checkbox" ${SELECTED.has(r)?'checked':''} onclick="event.stopPropagation();toggleCheck(${r},this)"><img class="thumb" loading="lazy" src="https://drive.google.com/thumbnail?id=${p.id}&sz=w300" onclick="openP(${r})"></div>`;}).join(''));shown+=next.length;let btn=document.getElementById('loadMoreBtn');btn.style.display=shown<PHOTOS.length?'inline-block':'none';btn.innerText='⬇ Load More ('+shown+' / '+PHOTOS.length+')';updateSelectedBar();}
 function loadMore(){renderMore();}
 function showAll(){PHOTOS=ALL_PHOTOS;MATCHED_PICS=[];SELECTED.clear();shown=0;document.getElementById('grid').innerHTML='';document.getElementById('count').innerText=PHOTOS.length+' pics';document.getElementById('showAllBtn').style.display='none';document.getElementById('findQRBtn').style.display='none';renderMore();}
-function showGuest(){document.getElementById('loginScreen').style.display='none';document.getElementById('mainScreen').style.display='block';document.getElementById('modeLabel').innerText='Guest Gallery';document.getElementById('guestButtons').style.display='flex';updateBtn();isLoading=true;fetch(API+'?api=1&folder='+encodeURIComponent(folder)).then(r=>r.json()).then(data=>{isLoading=false;document.getElementById('loading').style.display='none';ALL_PHOTOS=data.photos||[];PHOTOS=ALL_PHOTOS;document.getElementById('galleryName').innerText='📁 Gallery: '+data.folder;let findParam=params.get('find');if(findParam){let names=findParam.split(',');PHOTOS=ALL_PHOTOS.filter(p=>names.includes(p.name));MATCHED_PICS=PHOTOS;document.getElementById('count').innerText='🔍 My Photos: '+PHOTOS.length+' pics';document.getElementById('showAllBtn').style.display='inline-block';document.getElementById('findQRBtn').style.display='inline-block';}else{document.getElementById('count').innerText=PHOTOS.length+' pics';}shown=0;renderMore();let pic=params.get('pic');if(pic){let f=PHOTOS.findIndex(p=>p.name===pic);if(f>=0)openP(f);}}).catch(e=>{isLoading=false;document.getElementById('loading').innerText='Loading error';});}
+function showGuest(){document.getElementById('loginScreen').style.display='none';document.getElementById('mainScreen').style.display='block';document.getElementById('modeLabel').innerText='Guest Gallery';document.getElementById('guestButtons').style.display='flex';updateBtn();isLoading=true;fetch(API+'?api=1&folder='+encodeURIComponent(folder)).then(r=>r.json()).then(data=>{isLoading=false;document.getElementById('loading').style.display='none';ALL_PHOTOS=data.photos||[];PHOTOS=ALL_PHOTOS;lastSig=sigOf(ALL_PHOTOS);document.getElementById('galleryName').innerText='📁 Gallery: '+data.folder;let findParam=params.get('find');if(findParam){let names=findParam.split(',');PHOTOS=ALL_PHOTOS.filter(p=>names.includes(p.name));MATCHED_PICS=PHOTOS;document.getElementById('count').innerText='🔍 My Photos: '+PHOTOS.length+' pics';document.getElementById('showAllBtn').style.display='inline-block';document.getElementById('findQRBtn').style.display='inline-block';}else{document.getElementById('count').innerText=PHOTOS.length+' pics';}shown=0;renderMore();let pic=params.get('pic');if(pic){let f=PHOTOS.findIndex(p=>p.name===pic);if(f>=0)openP(f);}}).catch(e=>{isLoading=false;document.getElementById('loading').innerText='Loading error';});}
 if(folder){showGuest();}else if(sessionStorage.getItem('admin')==='1'){showAdmin();}else{document.getElementById('loginScreen').style.display='block';isLoading=false;}
 function openFind(){document.getElementById('findModal').classList.add('show');}
 /* ===== YuNet + SFace, same model ng prescan.py ===== */
